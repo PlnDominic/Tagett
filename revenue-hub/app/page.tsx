@@ -5532,6 +5532,8 @@ function DealPipeline({ deals, onAdd, onMove, onDelete, onUpdate, onOpenAgent, o
       <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'hidden', display: 'flex', padding: '0 12px 16px', gap: 10, WebkitOverflowScrolling: 'touch' } as React.CSSProperties}>
         {STAGES.map(stage => {
           const stageDeals = deals.filter(d => d.stage === stage)
+          // Found column: newest leads first
+          if (stage === 'found') stageDeals.sort((a, b) => b.createdAt - a.createdAt)
           const stageValue = stageDeals.reduce((s, d) => s + d.valueGHS, 0)
           const col = STAGE_COLOR[stage]
           const isTarget = dropStage === stage
