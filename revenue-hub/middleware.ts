@@ -42,6 +42,12 @@ export async function middleware(req: NextRequest) {
 
   if (PUBLIC_PREFIXES.some(p => pathname.startsWith(p))) return res
 
+  // The MCP endpoint is called by AI tools, which have no Supabase session.
+  // It checks its own Bearer token (TAGETT_MCP_TOKEN) and refuses every
+  // request when that token isn't set, so it is never left open. Exact path
+  // only: nothing under /api/mcp/ skips the session check.
+  if (pathname === '/api/mcp') return res
+
   // Vercel Cron automatically sends Authorization: Bearer <CRON_SECRET> when that
   // env var is set. A request carrying the correct secret is definitely Vercel
   // Cron (a session cookie can't be forged), so let it straight through to the
