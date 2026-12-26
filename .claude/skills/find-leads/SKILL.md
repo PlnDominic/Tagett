@@ -14,7 +14,7 @@ description: Steps for finding small businesses with no website and writing them
 4. Write the survivors in exactly this layout, so the list can be pasted into Tagett's Import box:
 
 ```
-1. Business Name — Example Name
+1. Business Name - Example Name
 Industry: Cake shop
 Address: street or area, town
 Phone: +233 XX XXX XXXX
