@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseProspects } from '@/lib/leads'
+import { draftPitchPrompt, parseProspects } from '@/lib/leads'
 
 const LIST = `Checked 40 businesses on Google Maps in Adum, Kumasi.
 
@@ -68,5 +68,31 @@ describe('parseProspects', () => {
     expect(withOwner).toMatchObject({ email: 'info@lederwerk.de', ownerEmail: 'anna@lederwerk.de', contactName: 'Anna Schmidt' })
     expect(noOwner).toMatchObject({ email: 'hello@pawsandco.co.uk', ownerEmail: 'lisa@pawsandco.co.uk' })
     expect(noOwner.contactName).toBeUndefined()
+  })
+})
+
+describe('a pasted lead researcher list', () => {
+  const [a, b] = parseProspects(`1. Business Name - Example Cakes
+Industry: Cake shop
+Phone: +233 24 000 0000
+
+2. Business Name - No Number Bakes
+Phone pitch: "Hello from Dominic"
+
+Not checked: opening hours.
+Dropped:
+- Other Shop: Phone: 0240000001, has its own website`)
+
+  it('reads phones and ignores the notes after the list', () => {
+    expect(a.phone).toBe('+233240000000')
+    expect(b.name).toBe('No Number Bakes')
+    expect(b.phone).toBeUndefined()
+    expect(b.phonePitch).toBe('Hello from Dominic')
+  })
+
+  it('asks ContentBot for one draft per lead', () => {
+    const prompt = draftPitchPrompt([a, b])
+    expect(prompt).toContain('- Example Cakes | Cake shop')
+    expect(prompt).toContain('- No Number Bakes')
   })
 })

@@ -9,7 +9,7 @@ import { ECOMMERCE_INDUSTRIES } from '@/lib/store-finder'
 
 /** What ProspectBot looks for: local businesses on Maps, or online stores. */
 type SearchTarget = ProspectTarget | 'ecommerce'
-import { parseProspects } from '@/lib/leads'
+import { draftPitchPrompt, parseProspects } from '@/lib/leads'
 import { refCodeFor } from '@/lib/refcode'
 import { SOCIAL_LABELS, type SocialNetwork, type Socials } from '@/lib/socials'
 import { dmSentUpdates, dmTarget } from '@/lib/dm'
@@ -2893,6 +2893,33 @@ function ChatMessage({ message, agentId, isLast, onHandoff, onOpenImport, deals,
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+// ─── PasteLeadsModal ─────────────────────────────────────────────────────────
+// For a lead list written outside Tagett (the Claude Code lead researcher).
+
+function PasteLeadsModal({ onRead, onClose }: { onRead: (leads: ParsedProspect[]) => void; onClose: () => void }) {
+  const [text, setText] = useState('')
+  const leads = useMemo(() => parseProspects(text), [text])
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#00000090', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={onClose}>
+      <div style={{ background: SURFACE, borderRadius: 14, padding: 20, maxWidth: 460, width: '100%', maxHeight: '85vh', display: 'flex', flexDirection: 'column', gap: 10, border: `1px solid ${BORDER}` }} onClick={e => e.stopPropagation()}>
+        <div style={{ fontFamily: FONT_HEADING, fontWeight: 700, fontSize: 15, color: TEXT }}>Paste leads</div>
+        <div style={{ fontSize: 12, color: MUTED, fontFamily: FONT_BODY }}>Paste the lead researcher&apos;s list. You choose which to import, then ContentBot drafts the messages. Nothing is sent.</div>
+        <textarea autoFocus value={text} onChange={e => setText(e.target.value)} rows={10} placeholder={'1. Business Name - Example Cake Shop\nIndustry: Cake shop\nPhone: +233 ...'} style={{ width: '100%', background: SURFACE2, border: `1px solid ${BORDER}`, borderRadius: 8, padding: 10, color: TEXT, fontSize: 16, fontFamily: FONT_BODY, resize: 'vertical' }} />
+        {text.trim() !== '' && leads.length === 0 && (
+          <div style={{ fontSize: 12, color: '#F59E0B', fontFamily: FONT_BODY }}>No leads found. Each one starts with a line like &quot;1. Business Name - ...&quot;.</div>
+        )}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={onClose} style={{ flex: 1, padding: '10px 0', border: `1px solid ${BORDER}`, borderRadius: 8, background: 'none', color: MUTED, fontSize: 13, fontFamily: FONT_BODY, cursor: 'pointer' }}>Cancel</button>
+          <button onClick={() => onRead(leads)} disabled={leads.length === 0} style={{ flex: 2, padding: '10px 0', border: 'none', borderRadius: 8, background: leads.length === 0 ? SURFACE2 : GOLD, color: leads.length === 0 ? MUTED : '#fff', fontSize: 13, fontFamily: FONT_HEADING, fontWeight: 600, cursor: leads.length === 0 ? 'default' : 'pointer' }}>
+            Review {leads.length} lead{leads.length !== 1 ? 's' : ''} →
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -10092,7 +10119,13 @@ export default function Page() {
     }).catch(() => {})
   }, [])
 
+  // Set while the list being imported was pasted, so ContentBot drafts for it.
+  const draftAfterImport = useRef(false)
+  const [pasteOpen, setPasteOpen] = useState(false)
+
   const handleImportProspects = useCallback(async (selected: ParsedProspect[], followUpDays: number) => {
+    const draft = draftAfterImport.current
+    draftAfterImport.current = false
     const base = Date.now()
     const followUpAt = base + followUpDays * 24 * 60 * 60 * 1000
     // Values quoted in a lead's own currency are kept and converted to GHS.
@@ -10129,6 +10162,7 @@ export default function Page() {
       }).catch(() => {})
     })
     setImportModal(null)
+    if (draft) void handleHandoff('content', draftPitchPrompt(selected))
     // Maps can miss a website the business does have; re-check each new lead
     // the same way the deal card's Verify button does, one at a time, so the
     // pipeline shows which ones are confirmed before any call is made. Leads
@@ -10149,7 +10183,7 @@ export default function Page() {
         } catch { /* non-fatal: the card's Verify button still works */ }
       }
     })()
-  }, [])
+  }, [handleHandoff])
 
   const handleMoveDeal = useCallback((id: string, stage: DealStage) => {
     editSeqRef.current++
@@ -10387,11 +10421,17 @@ export default function Page() {
           {error && <ErrorBanner error={error} onDismiss={() => setError(null)} />}
           <MessageList messages={messages} loading={loading} agent={agent} onSend={handleSend} onFindProspects={handleFindProspects} onShowOvernight={handleShowOvernight} deals={deals} onUpdateDeal={handleUpdateDeal} onAskCouncil={handleAskCouncil} onRunBriefing={handleRunBriefing} onHandoff={handleHandoff} onOpenImport={setImportModal} />
           {activeAgent === 'scout' && <ScoutToolbar onSend={handleSend} loading={loading} onOpenListening={() => setListeningOpen(true)} />}
+          {activeAgent === 'content' && (
+            <div style={{ padding: '8px 12px 0', flexShrink: 0 }}>
+              <button onClick={() => setPasteOpen(true)} disabled={loading} style={{ padding: '5px 14px', borderRadius: 20, border: `1px solid ${GOLD}60`, background: `${GOLD}10`, color: GOLD, fontSize: 12, fontFamily: FONT_HEADING, fontWeight: 600, cursor: loading ? 'default' : 'pointer' }}>＋ Paste leads</button>
+            </div>
+          )}
         {listeningOpen && <SocialListeningModal deals={deals} onAddDeal={handleAddDeal} onUpdateDeal={handleUpdateDeal} onClose={() => setListeningOpen(false)} />}
           <ChatInput agentShort={agent.short} onSend={handleSend} loading={loading} prefill={activeAgent === 'viral' ? viralPrefill : null} onClearPrefill={() => setViralPrefill(null)} />
         </div>
         <PinnedNotesPanel open={notesOpen} notes={pinnedNotes} onClose={() => setNotesOpen(false)} onChange={setPinnedNotes} />
-        {importModal && <ImportProspectsModal prospects={importModal} existingDeals={deals} onImport={handleImportProspects} onClose={() => setImportModal(null)} />}
+        {pasteOpen && <PasteLeadsModal onClose={() => setPasteOpen(false)} onRead={(leads) => { setPasteOpen(false); draftAfterImport.current = true; setImportModal(leads) }} />}
+        {importModal && <ImportProspectsModal prospects={importModal} existingDeals={deals} onImport={handleImportProspects} onClose={() => { draftAfterImport.current = false; setImportModal(null) }} />}
       </>
     )
   }
@@ -10470,6 +10510,11 @@ export default function Page() {
         {error && <ErrorBanner error={error} onDismiss={() => setError(null)} />}
         <MessageList messages={messages} loading={loading} agent={agent} onSend={handleSend} onFindProspects={handleFindProspects} onShowOvernight={handleShowOvernight} deals={deals} onUpdateDeal={handleUpdateDeal} onAskCouncil={handleAskCouncil} onRunBriefing={handleRunBriefing} onHandoff={handleHandoff} onOpenImport={setImportModal} />
         {activeAgent === 'scout' && <ScoutToolbar onSend={handleSend} loading={loading} onOpenListening={() => setListeningOpen(true)} />}
+        {activeAgent === 'content' && (
+          <div style={{ padding: '8px 12px 0', flexShrink: 0 }}>
+            <button onClick={() => setPasteOpen(true)} disabled={loading} style={{ padding: '5px 14px', borderRadius: 20, border: `1px solid ${GOLD}60`, background: `${GOLD}10`, color: GOLD, fontSize: 12, fontFamily: FONT_HEADING, fontWeight: 600, cursor: loading ? 'default' : 'pointer' }}>＋ Paste leads</button>
+          </div>
+        )}
         {listeningOpen && <SocialListeningModal deals={deals} onAddDeal={handleAddDeal} onUpdateDeal={handleUpdateDeal} onClose={() => setListeningOpen(false)} />}
         <ChatInput agentShort={agent.short} onSend={handleSend} loading={loading} prefill={activeAgent === 'viral' ? viralPrefill : null} onClearPrefill={() => setViralPrefill(null)} />
       </>
@@ -10526,7 +10571,8 @@ export default function Page() {
       </div>
       <PinnedNotesPanel open={notesOpen} notes={pinnedNotes} onClose={() => setNotesOpen(false)} onChange={setPinnedNotes} />
       {searchOpen && <ConversationSearch onClose={() => setSearchOpen(false)} onNavigate={setActiveView} deals={deals} invoices={pageInvoices} retainers={retainers} />}
-      {importModal && <ImportProspectsModal prospects={importModal} existingDeals={deals} onImport={handleImportProspects} onClose={() => setImportModal(null)} />}
+      {pasteOpen && <PasteLeadsModal onClose={() => setPasteOpen(false)} onRead={(leads) => { setPasteOpen(false); draftAfterImport.current = true; setImportModal(leads) }} />}
+      {importModal && <ImportProspectsModal prospects={importModal} existingDeals={deals} onImport={handleImportProspects} onClose={() => { draftAfterImport.current = false; setImportModal(null) }} />}
     </div>
   )
 }

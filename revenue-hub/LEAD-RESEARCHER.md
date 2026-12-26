@@ -14,7 +14,8 @@ claude --agent lead-researcher
 Then ask, for example: "Find 5 salons in Atonsu" or "Check whether Example Cake Shop still has no website".
 Inside a normal Claude Code session you can also say "Use the lead-researcher to find 5 salons in Atonsu".
 
-Paste its list into Tagett's Import box to add the leads you want.
+To add its leads, open ContentBot in Tagett, press "Paste leads" and paste the list. Pick the ones you
+want; ContentBot then drafts a message for each. Nothing is sent until you send it.
 
 To have it skip businesses already in Tagett, connect the Tagett MCP server under the name `tagett`
 (steps in [MCP.md](MCP.md)). Without it, the researcher still works and says it did not check.
